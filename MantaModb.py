@@ -206,7 +206,7 @@ def main(): #Currently using common baudrate 19200
                 if Debug:
                     print(f'device: {dev} | address: {addr} | count: {cnt} | data in hex: {data}', end=' | ')
                 for x in table:
-                    print(f'{x}: {table[x]}', end=' ')
+                    print(f'{x}: {table[x]}', end=', ')
             while(time.time() < loop_time):
                 time.sleep(50/1000)   # do nothing
     
