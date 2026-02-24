@@ -6,7 +6,14 @@ from time import sleep
 
 from datetime import datetime
 
+import struct
+
 Debug = False
+
+Params = ['Temp_C', 'Temp_F', 'pH', 'Cond', 'Turb', 'HDO%', 'HDOpp'] #enter parameters here
+
+
+table = {name: 0.0 for name in Params} #creates dictionary of params and data
 
 BR = [300, 1200, 2400, 4800, 9600, 19200, 38400, 115200]
 
@@ -163,9 +170,46 @@ def main(): #Currently using common baudrate 19200
         if 'MB_Port' in locals() and MB_Port.is_open:
             print(f"Successfully connected to {MB_Port.name}")
     
+    #---------------------------------------------------------
+    #Connected to serial port and hopefully manta. Now time to send ModBus request
+    durToWait = 1.5
+    durBetween = 0.05
+    loopDur = 1.5
+    while(True): #Main loop
+        loop_time = time.time()
+        while(True): #Loop to wait for manta to respond
+            loop_time = loop_time + loopDur/2
+            (err, dev, addr, cnt, data) = modbusRd(MB_Port, devAddr=1, memAddr=0, numRegs=2, timeout=durToWait)
+            if err == 0:
+                break
+            print(f".", end="", flush=True)
+            while(time.time() < loop_time):
+                time.sleep(50/1000)   # do nothing
+        
+        print(f"", flush=True)
+        loop_time = time.time()
+        while(True):
+            print('\n')
+            current = 4
+            loop_time = loop_time + loopDur
+            (err, dev, addr, cnt, data) = modbusRd(MB_Port, devAddr=1, memAddr=0, numRegs=(len(Params)*2), timeout=durToWait)
+            if err == 0:
+                raw_data = bytes.fromhex(data) 
+                for index, key in enumerate(table):
+                    # print(f'current: {current}')
+                    table[key] = struct.unpack('!f', raw_data[(current - 4):current])[0]
+                    current += 4
+                # Decoded = struct.unpack('!f', raw_data[0:4])[0]
+                # Decoded2 = struct.unpack('!f', raw_data[4:8])[0]
+                # Decoded3 = struct.unpack('!f', raw_data[8:12])[0]
+                print(f"Time: {datetime.now().strftime("%m/%d/%Y, %H:%M:%S")}", end=' | ') # | Data: {Decoded} | Data2: {Decoded2} | pH: {Decoded3}")
+                if Debug:
+                    print(f'device: {dev} | address: {addr} | count: {cnt} | data in hex: {data}', end=' | ')
+                for x in table:
+                    print(f'{x}: {table[x]}', end=' ')
+            while(time.time() < loop_time):
+                time.sleep(50/1000)   # do nothing
     
-    
-    return
 
 
 
