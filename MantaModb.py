@@ -6,16 +6,19 @@ from time import sleep
 
 from datetime import datetime
 
+import sys
+
 import struct
 
 Debug = False
+Human = False #seperate by tab or comma
 
 Params = ['Temp_C', 'Temp_F', 'pH', 'Cond', 'Turb', 'HDO%', 'HDOpp'] #enter parameters here
 
 
 table = {name: 0.0 for name in Params} #creates dictionary of params and data
 
-BR = [300, 1200, 2400, 4800, 9600, 19200, 38400, 115200]
+# BR = [300, 1200, 2400, 4800, 9600, 19200, 38400, 115200]
 
 # -----------------------------------------------
 def modbusCrc(msg:str) -> int:
@@ -122,36 +125,40 @@ def modbusRd(port, devAddr:int, memAddr:int, numRegs:int, timeout:int=5):
         return err, rtnDevAddr, rtnMemAddr, rtnNumBytes, rtnData
     
 # -----------------------------------------------
-def list_available_ports():
+def list_available_ports(show):
 # -----------------------------------------------
     """List all available serial ports."""
     ports = list_ports.comports()
     if not ports:
-        print("No serial ports found.")
+        if show:
+            print("No serial ports found.")
         return []
-    print("Available serial ports:")
-    for port in ports:
-        print(f" - {port.device}: {port.description}")
+    
+    if show:
+        print("Available serial ports:")
+        for port in ports:
+            print(f" - {port.device}: {port.description}")
     return [port.device for port in ports]
 
-# -----------------------------------------------
-def main(): #Currently using common baudrate 19200
-# -----------------------------------------------
-    print(f"Select you serial port.")
-    print("Type the whole name in ()\nFor example: -COM10: Prolific USB-to-Serial Comm Port (COM10) \nyou would type 'com10'")
 
-    while(True): #select port in this loop
-        New_ports = list_available_ports()
-        if not New_ports:
-            input("Insert your adapter and click 'Enter' to refresh the list")
-            continue                    
-        port = str(input('Port: ')).upper()
-        if not port in New_ports:
-            print(f"Port: {port} not valid, plese try again")
-            continue
-        else:
-            print(f"Connecting to Port: {port} at baud rate 19200")
-            break
+# -----------------------------------------------
+def main(port): #Currently using common baudrate 19200
+# -----------------------------------------------
+    # print(f"Select you serial port.")
+    # print("Type the whole name in ()\nFor example: -COM10: Prolific USB-to-Serial Comm Port (COM10) \nyou would type 'com10'")
+
+    # while(True): #select port in this loop
+    #     New_ports = list_available_ports()
+    #     if not New_ports:
+    #         input("Insert your adapter and click 'Enter' to refresh the list")
+    #         continue                    
+    #     port = str(input('Port: ')).upper()
+    #     if not port in New_ports:
+    #         print(f"Port: {port} not valid, plese try again")
+    #         continue
+    #     else:
+    #         print(f"Connecting to Port: {port} at baud rate 19200")
+    #         break
 
     #Port selected, now trying to open serial port
     try:
@@ -168,13 +175,13 @@ def main(): #Currently using common baudrate 19200
         print("\nOperation cancelled by user.")
     finally:
         if 'MB_Port' in locals() and MB_Port.is_open:
-            print(f"Successfully connected to {MB_Port.name}")
+            print(f"Successfully connected to {MB_Port.name} at 19200 baudrate")
     
     #---------------------------------------------------------
     #Connected to serial port and hopefully manta. Now time to send ModBus request
     durToWait = 1.5
     durBetween = 0.05
-    loopDur = 1.5
+    loopDur = 1
     while(True): #Main loop
         loop_time = time.time()
         while(True): #Loop to wait for manta to respond
@@ -187,11 +194,29 @@ def main(): #Currently using common baudrate 19200
                 time.sleep(50/1000)   # do nothing
         
         print(f"", flush=True)
+
+        header = ["Date time"] + Params
+        if Human:
+            print('\t'.join(header))
+        else:
+            print(','.join(header))
+        # print(f"Data time", end = '\t' )
+        # for x in Params:
+        #     print(x, end='\t')
+
+        # print("", flush=True)
+
         loop_time = time.time()
         while(True):
-            print('\n')
+            # print("while")
+            # print('\n', end='')/
             current = 4
             loop_time = loop_time + loopDur
+            # (err, dev, addr, cnt, data) = modbusRd(MB_Port, devAddr=1, memAddr=60, numRegs=2, timeout=durToWait)
+            # if err == 0:
+            #     print(data)
+            # else:
+            #     print(f"Error: {err}")
             (err, dev, addr, cnt, data) = modbusRd(MB_Port, devAddr=1, memAddr=0, numRegs=(len(Params)*2), timeout=durToWait)
             if err == 0:
                 raw_data = bytes.fromhex(data) 
@@ -202,15 +227,47 @@ def main(): #Currently using common baudrate 19200
                 # Decoded = struct.unpack('!f', raw_data[0:4])[0]
                 # Decoded2 = struct.unpack('!f', raw_data[4:8])[0]
                 # Decoded3 = struct.unpack('!f', raw_data[8:12])[0]
-                print(f"Time: {datetime.now().strftime("%m/%d/%Y, %H:%M:%S")}", end=' | ') # | Data: {Decoded} | Data2: {Decoded2} | pH: {Decoded3}")
+                if not Debug:
+                    timestamp = datetime.now().strftime("%m/%d/%Y %H:%M:%S")
+                    row = [timestamp] + [f"{table[x]:.3f}" for x in table]
+                    if Human:
+                        print('\t'.join(row))
+                    else:
+                        print(','.join(row))
                 if Debug:
-                    print(f'device: {dev} | address: {addr} | count: {cnt} | data in hex: {data}', end=' | ')
-                for x in table:
-                    print(f'{x}: {table[x]}', end=', ')
+                    print(f"{datetime.now().strftime("%m/%d/%Y %H:%M:%S")}", end='\t') # | Data: {Decoded} | Data2: {Decoded2} | pH: {Decoded3}")
+                    print(f'device: {dev} | address: {addr} | count: {cnt} | data in hex: {data}', end=' | ')                
+                    for x in table:
+                        print(f'{x}: {table[x]}', end='\t')
+                    print('', flush=True)   
+                # else:
+                #     for x in table:
+                #         print(f'{table[x]:0.3f}', end='\t', flush=True)
+    
             while(time.time() < loop_time):
                 time.sleep(50/1000)   # do nothing
     
 
+if __name__ == "__main__":
+    print(f"Manta ModBus Tool\nYou provided {len(sys.argv)} arguments\n")
+
+    if len(sys.argv) < 2:
+        print('Usage: python MantaModb.py <port>')
+        print("Example: python AlphaFluorometerTool.py COM3 5           communicate on port COM3 at 19200")
+        print("         python AlphaFluorometerTool.py /dev/ttyUSB0 5   communicate on port /dev/ttyUSB0 at 19200\n")
+        list_available_ports(True) #True means I want it to print out the ports available
+        sys.exit(1)
+
+    new_ports = list_available_ports(False)
+    if not new_ports:
+        print("No ports available, install you adapter and try again")
+        sys.exit(1)
+
+    selected_port = str(sys.argv[1]).upper()
+    
+    if not selected_port in new_ports:
+        print(f"Port: {selected_port} not valid, plese try again")
+        sys.exit(1)
 
 
-main()
+    main(selected_port)
