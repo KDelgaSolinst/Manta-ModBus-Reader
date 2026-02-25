@@ -15,7 +15,6 @@ Human = False #seperate by tab or comma
 
 Params = ['Temp_C', 'Temp_F', 'pH', 'Cond', 'Turb', 'HDO%', 'HDOpp'] #enter parameters here
 
-
 table = {name: 0.0 for name in Params} #creates dictionary of params and data
 
 # BR = [300, 1200, 2400, 4800, 9600, 19200, 38400, 115200]
@@ -73,8 +72,6 @@ def modbusRd(port, devAddr:int, memAddr:int, numRegs:int, timeout:int=5):
         # [devAddr (1 byte), function (1 byte), byte count (1 byte), data (n bytes), CRC (2 bytes)]
 
         response = port.read(3 + numRegs * 2 + 2)  # numElements * 2 for 16-bit registers
-        # if memAddr == 0x010A:
-        #     print(f"Temp response: {response} | {response.hex().upper()}")
 
         if Debug:
             print(f"response: {response}")
@@ -84,8 +81,7 @@ def modbusRd(port, devAddr:int, memAddr:int, numRegs:int, timeout:int=5):
             rtnNumBytes = len(response)
             return err, rtnDevAddr, rtnMemAddr, rtnNumBytes, rtnData
             
-        # Convert response to hex string
-        
+        # Convert response to hex string        
         resp_hex = response.hex().upper()
         
         if Debug:
@@ -107,6 +103,7 @@ def modbusRd(port, devAddr:int, memAddr:int, numRegs:int, timeout:int=5):
         received_crc = int(resp_hex[data_end:data_end + 4], 16)
         calculated_crc = modbusCrc(bytes.fromhex(resp_hex[:data_end]))
         calculated_crc = (calculated_crc & 0xFF00)/256 + (calculated_crc & 0x00FF)*256 # swap bytes
+        
         if received_crc != calculated_crc:
             err = -2
             print(f"RxCRC: {hex(received_crc)} CalcCRC: {hex(calculated_crc)}")
@@ -144,23 +141,6 @@ def list_available_ports(show):
 # -----------------------------------------------
 def main(port): #Currently using common baudrate 19200
 # -----------------------------------------------
-    # print(f"Select you serial port.")
-    # print("Type the whole name in ()\nFor example: -COM10: Prolific USB-to-Serial Comm Port (COM10) \nyou would type 'com10'")
-
-    # while(True): #select port in this loop
-    #     New_ports = list_available_ports()
-    #     if not New_ports:
-    #         input("Insert your adapter and click 'Enter' to refresh the list")
-    #         continue                    
-    #     port = str(input('Port: ')).upper()
-    #     if not port in New_ports:
-    #         print(f"Port: {port} not valid, plese try again")
-    #         continue
-    #     else:
-    #         print(f"Connecting to Port: {port} at baud rate 19200")
-    #         break
-
-    #Port selected, now trying to open serial port
     try:
         MB_Port = serial.Serial(port = port,
                                 baudrate= 19200, #baudrate of 19200
@@ -182,51 +162,45 @@ def main(port): #Currently using common baudrate 19200
     durToWait = 1.5
     durBetween = 0.05
     loopDur = 1
-    while(True): #Main loop
+
+    #Main loop
+    while(True): 
         loop_time = time.time()
-        while(True): #Loop to wait for manta to respond
+
+        #Loop to wait for manta to respond
+        while(True): 
             loop_time = loop_time + loopDur/2
             (err, dev, addr, cnt, data) = modbusRd(MB_Port, devAddr=1, memAddr=0, numRegs=2, timeout=durToWait)
             if err == 0:
                 break
             print(f".", end="", flush=True)
             while(time.time() < loop_time):
-                time.sleep(50/1000)   # do nothing
+                time.sleep(50/1000)   #do nothing
         
         print(f"", flush=True)
 
+        #add header to terminal only once
         header = ["Date time"] + Params
         if Human:
             print('\t'.join(header))
         else:
             print(','.join(header))
-        # print(f"Data time", end = '\t' )
-        # for x in Params:
-        #     print(x, end='\t')
-
-        # print("", flush=True)
-
+        
+        #add row of data to terminal
         loop_time = time.time()
-        while(True):
-            # print("while")
-            # print('\n', end='')/
-            current = 4
+        while(True):            
+            
+            current = 4 #Used to parce data registers
             loop_time = loop_time + loopDur
-            # (err, dev, addr, cnt, data) = modbusRd(MB_Port, devAddr=1, memAddr=60, numRegs=2, timeout=durToWait)
-            # if err == 0:
-            #     print(data)
-            # else:
-            #     print(f"Error: {err}")
+            
             (err, dev, addr, cnt, data) = modbusRd(MB_Port, devAddr=1, memAddr=0, numRegs=(len(Params)*2), timeout=durToWait)
             if err == 0:
                 raw_data = bytes.fromhex(data) 
-                for index, key in enumerate(table):
-                    # print(f'current: {current}')
+                
+                for index, key in enumerate(table):                    
                     table[key] = struct.unpack('!f', raw_data[(current - 4):current])[0]
                     current += 4
-                # Decoded = struct.unpack('!f', raw_data[0:4])[0]
-                # Decoded2 = struct.unpack('!f', raw_data[4:8])[0]
-                # Decoded3 = struct.unpack('!f', raw_data[8:12])[0]
+                
                 if not Debug:
                     timestamp = datetime.now().strftime("%m/%d/%Y %H:%M:%S")
                     row = [timestamp] + [f"{table[x]:.3f}" for x in table]
@@ -234,15 +208,12 @@ def main(port): #Currently using common baudrate 19200
                         print('\t'.join(row))
                     else:
                         print(','.join(row))
-                if Debug:
-                    print(f"{datetime.now().strftime("%m/%d/%Y %H:%M:%S")}", end='\t') # | Data: {Decoded} | Data2: {Decoded2} | pH: {Decoded3}")
+                else:
+                    print(f"{datetime.now().strftime("%m/%d/%Y %H:%M:%S")}", end='\t')
                     print(f'device: {dev} | address: {addr} | count: {cnt} | data in hex: {data}', end=' | ')                
                     for x in table:
                         print(f'{x}: {table[x]}', end='\t')
                     print('', flush=True)   
-                # else:
-                #     for x in table:
-                #         print(f'{table[x]:0.3f}', end='\t', flush=True)
     
             while(time.time() < loop_time):
                 time.sleep(50/1000)   # do nothing
